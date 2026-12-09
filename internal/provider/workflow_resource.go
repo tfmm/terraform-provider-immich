@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
+
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -30,12 +33,19 @@ type workflowResource struct {
 
 // workflowResourceModel describes the resource data model.
 type workflowResourceModel struct {
-	ID       types.String `tfsdk:"id"`
-	Name     types.String `tfsdk:"name"`
-	Enabled  types.Bool   `tfsdk:"enabled"`
-	Triggers types.String `tfsdk:"triggers"` // JSON string for now
-	Filters  types.String `tfsdk:"filters"`  // JSON string for now
-	Actions  types.String `tfsdk:"actions"`  // JSON string for now
+	ID          types.String        `tfsdk:"id"`
+	Name        types.String        `tfsdk:"name"`
+	Description types.String        `tfsdk:"description"`
+	Enabled     types.Bool          `tfsdk:"enabled"`
+	Logging     types.Bool          `tfsdk:"logging"`
+	Trigger     types.String        `tfsdk:"trigger"`
+	Steps       []workflowStepModel `tfsdk:"steps"`
+}
+
+type workflowStepModel struct {
+	Method  types.String `tfsdk:"method"`
+	Config  types.String `tfsdk:"config"` // JSON object
+	Enabled types.Bool   `tfsdk:"enabled"`
 }
 
 func (r *workflowResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -44,7 +54,7 @@ func (r *workflowResource) Metadata(ctx context.Context, req resource.MetadataRe
 
 func (r *workflowResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an Immich workflow (Experimental).",
+		MarkdownDescription: "Manages an Immich workflow. A workflow runs an ordered list of plugin method steps whenever its trigger fires.",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -58,27 +68,119 @@ func (r *workflowResource) Schema(ctx context.Context, req resource.SchemaReques
 				Required:            true,
 				MarkdownDescription: "Name of the workflow.",
 			},
+			"description": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Description of the workflow.",
+			},
 			"enabled": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(true),
 				MarkdownDescription: "Whether the workflow is enabled.",
 			},
-			"triggers": schema.StringAttribute{
-				Required:            true,
-				MarkdownDescription: "JSON string representing the workflow triggers.",
-			},
-			"filters": schema.StringAttribute{
+			"logging": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "JSON string representing the workflow filters.",
+				Default:             booldefault.StaticBool(false),
+				MarkdownDescription: "Whether the workflow logs run results.",
 			},
-			"actions": schema.StringAttribute{
+			"trigger": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "JSON string representing the workflow actions.",
+				MarkdownDescription: "Event that triggers the workflow: `AssetCreate`, `AssetMetadataExtraction`, `AssetOcrExtraction` or `AssetTagged`.",
+			},
+			"steps": schema.ListNestedAttribute{
+				Required:            true,
+				MarkdownDescription: "Ordered list of plugin method steps to run.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"method": schema.StringAttribute{
+							Required:            true,
+							MarkdownDescription: "Plugin method to invoke (see the Immich plugins API for available methods).",
+						},
+						"config": schema.StringAttribute{
+							Optional:            true,
+							Computed:            true,
+							Default:             stringdefault.StaticString("{}"),
+							MarkdownDescription: "JSON object with the step configuration, e.g. via `jsonencode()`. Defaults to `{}`.",
+						},
+						"enabled": schema.BoolAttribute{
+							Optional:            true,
+							Computed:            true,
+							Default:             booldefault.StaticBool(true),
+							MarkdownDescription: "Whether this step is enabled.",
+						},
+					},
+				},
 			},
 		},
 	}
+}
+
+func workflowStepsToClient(steps []workflowStepModel) ([]client.WorkflowStep, error) {
+	out := make([]client.WorkflowStep, 0, len(steps))
+	for i, s := range steps {
+		cfg := map[string]interface{}{}
+		if !s.Config.IsNull() && !s.Config.IsUnknown() && s.Config.ValueString() != "" {
+			if err := json.Unmarshal([]byte(s.Config.ValueString()), &cfg); err != nil {
+				return nil, fmt.Errorf("steps[%d].config is not a valid JSON object: %w", i, err)
+			}
+		}
+		step := client.WorkflowStep{Method: s.Method.ValueString(), Config: cfg}
+		if !s.Enabled.IsNull() && !s.Enabled.IsUnknown() {
+			e := s.Enabled.ValueBool()
+			step.Enabled = &e
+		}
+		out = append(out, step)
+	}
+	return out, nil
+}
+
+func (r *workflowResource) applyWorkflow(data *workflowResourceModel, wf *client.Workflow, prior []workflowStepModel) {
+	data.ID = types.StringValue(wf.ID)
+	if wf.Name != nil {
+		data.Name = types.StringValue(*wf.Name)
+	}
+	if wf.Description != nil && *wf.Description != "" {
+		data.Description = types.StringValue(*wf.Description)
+	} else if !data.Description.IsNull() && data.Description.ValueString() != "" {
+		data.Description = types.StringNull()
+	}
+	data.Enabled = types.BoolValue(wf.Enabled)
+	data.Logging = types.BoolValue(wf.Logging)
+	data.Trigger = types.StringValue(wf.Trigger)
+
+	steps := make([]workflowStepModel, 0, len(wf.Steps))
+	for i, s := range wf.Steps {
+		cfgStr := "{}"
+		// Keep the user's formatting when the config is semantically unchanged.
+		if i < len(prior) && !prior[i].Config.IsNull() && !prior[i].Config.IsUnknown() {
+			var old map[string]interface{}
+			if json.Unmarshal([]byte(prior[i].Config.ValueString()), &old) == nil && reflect.DeepEqual(old, nonNilMap(s.Config)) {
+				cfgStr = prior[i].Config.ValueString()
+			} else if b, err := json.Marshal(nonNilMap(s.Config)); err == nil {
+				cfgStr = string(b)
+			}
+		} else if b, err := json.Marshal(nonNilMap(s.Config)); err == nil {
+			cfgStr = string(b)
+		}
+		enabled := true
+		if s.Enabled != nil {
+			enabled = *s.Enabled
+		}
+		steps = append(steps, workflowStepModel{
+			Method:  types.StringValue(s.Method),
+			Config:  types.StringValue(cfgStr),
+			Enabled: types.BoolValue(enabled),
+		})
+	}
+	data.Steps = steps
+}
+
+func nonNilMap(m map[string]interface{}) map[string]interface{} {
+	if m == nil {
+		return map[string]interface{}{}
+	}
+	return m
 }
 
 func (r *workflowResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -109,41 +211,26 @@ func (r *workflowResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	var triggers []map[string]interface{}
-	if err := json.Unmarshal([]byte(data.Triggers.ValueString()), &triggers); err != nil {
-		resp.Diagnostics.AddError("Invalid Triggers JSON", err.Error())
+	steps, err := workflowStepsToClient(data.Steps)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Steps", err.Error())
 		return
 	}
 
-	var actions []map[string]interface{}
-	if err := json.Unmarshal([]byte(data.Actions.ValueString()), &actions); err != nil {
-		resp.Diagnostics.AddError("Invalid Actions JSON", err.Error())
-		return
-	}
-
-	createReq := client.CreateWorkflowRequest{
-		Name:     data.Name.ValueString(),
-		Enabled:  data.Enabled.ValueBool(),
-		Triggers: triggers,
-		Actions:  actions,
-	}
-
-	if !data.Filters.IsNull() && data.Filters.ValueString() != "" && data.Filters.ValueString() != "false" {
-		var filters []map[string]interface{}
-		if err := json.Unmarshal([]byte(data.Filters.ValueString()), &filters); err != nil {
-			resp.Diagnostics.AddError("Invalid Filters JSON", err.Error())
-			return
-		}
-		createReq.Filters = filters
-	}
-
-	workflow, err := r.client.CreateWorkflow(ctx, createReq)
+	workflow, err := r.client.CreateWorkflow(ctx, client.CreateWorkflowRequest{
+		Name:        data.Name.ValueString(),
+		Description: data.Description.ValueString(),
+		Enabled:     data.Enabled.ValueBool(),
+		Logging:     data.Logging.ValueBool(),
+		Trigger:     data.Trigger.ValueString(),
+		Steps:       steps,
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to create workflow, got error: %s", err))
 		return
 	}
 
-	data.ID = types.StringValue(workflow.ID)
+	r.applyWorkflow(&data, workflow, data.Steps)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -167,17 +254,7 @@ func (r *workflowResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	data.Name = types.StringValue(workflow.Name)
-	data.Enabled = types.BoolValue(workflow.Enabled)
-
-	triggersJSON, _ := json.Marshal(workflow.Triggers)
-	data.Triggers = types.StringValue(string(triggersJSON))
-
-	filtersJSON, _ := json.Marshal(workflow.Filters)
-	data.Filters = types.StringValue(string(filtersJSON))
-
-	actionsJSON, _ := json.Marshal(workflow.Actions)
-	data.Actions = types.StringValue(string(actionsJSON))
+	r.applyWorkflow(&data, workflow, data.Steps)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -191,40 +268,30 @@ func (r *workflowResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	var triggers []map[string]interface{}
-	if err := json.Unmarshal([]byte(data.Triggers.ValueString()), &triggers); err != nil {
-		resp.Diagnostics.AddError("Invalid Triggers JSON", err.Error())
+	steps, err := workflowStepsToClient(data.Steps)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Steps", err.Error())
 		return
 	}
 
-	var actions []map[string]interface{}
-	if err := json.Unmarshal([]byte(data.Actions.ValueString()), &actions); err != nil {
-		resp.Diagnostics.AddError("Invalid Actions JSON", err.Error())
-		return
-	}
-
+	name := data.Name.ValueString()
+	description := data.Description.ValueString() // empty string clears it
 	enabled := data.Enabled.ValueBool()
-	updateReq := client.UpdateWorkflowRequest{
-		Name:     data.Name.ValueString(),
-		Enabled:  &enabled,
-		Triggers: triggers,
-		Actions:  actions,
-	}
-
-	if !data.Filters.IsNull() && data.Filters.ValueString() != "" && data.Filters.ValueString() != "false" {
-		var filters []map[string]interface{}
-		if err := json.Unmarshal([]byte(data.Filters.ValueString()), &filters); err != nil {
-			resp.Diagnostics.AddError("Invalid Filters JSON", err.Error())
-			return
-		}
-		updateReq.Filters = filters
-	}
-
-	_, err := r.client.UpdateWorkflow(ctx, data.ID.ValueString(), updateReq)
+	logging := data.Logging.ValueBool()
+	workflow, err := r.client.UpdateWorkflow(ctx, data.ID.ValueString(), client.UpdateWorkflowRequest{
+		Name:        &name,
+		Description: &description,
+		Enabled:     &enabled,
+		Logging:     &logging,
+		Trigger:     data.Trigger.ValueString(),
+		Steps:       steps,
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Unable to update workflow, got error: %s", err))
 		return
 	}
+
+	r.applyWorkflow(&data, workflow, data.Steps)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

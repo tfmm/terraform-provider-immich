@@ -93,12 +93,7 @@ func (c *Client) UpdateStack(ctx context.Context, id string, stack UpdateStackRe
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/stacks/%s", c.HostURL, id), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/stacks/%s", c.HostURL, id), rb)
 	if err != nil {
 		return nil, err
 	}

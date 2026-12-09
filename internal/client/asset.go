@@ -98,12 +98,7 @@ func (c *Client) UpdateAsset(ctx context.Context, id string, update UpdateAssetR
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/assets/%s", c.HostURL, id), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/assets/%s", c.HostURL, id), rb)
 	if err != nil {
 		return nil, err
 	}

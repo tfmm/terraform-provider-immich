@@ -115,6 +115,7 @@ func (p *immichProvider) DataSources(ctx context.Context) []func() datasource.Da
 		NewNotificationsDataSource,
 		NewFacesDataSource,
 		NewAssetsDataSource,
+		NewPluginsDataSource,
 	}
 }
 

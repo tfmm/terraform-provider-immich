@@ -103,12 +103,7 @@ func (c *Client) UpdateMemory(ctx context.Context, id string, memory UpdateMemor
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/memories/%s", c.HostURL, id), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/memories/%s", c.HostURL, id), rb)
 	if err != nil {
 		return nil, err
 	}

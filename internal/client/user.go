@@ -111,12 +111,7 @@ func (c *Client) UpdateUser(ctx context.Context, userID string, user UserAdminUp
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/admin/users/%s", c.HostURL, userID), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/admin/users/%s", c.HostURL, userID), rb)
 	if err != nil {
 		return nil, err
 	}

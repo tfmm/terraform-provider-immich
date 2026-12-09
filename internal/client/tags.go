@@ -99,12 +99,7 @@ func (c *Client) UpdateTag(ctx context.Context, id string, tag UpdateTagRequest)
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/tags/%s", c.HostURL, id), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/tags/%s", c.HostURL, id), rb)
 	if err != nil {
 		return nil, err
 	}

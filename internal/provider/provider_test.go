@@ -47,8 +47,8 @@ func TestProviderInitialization(t *testing.T) {
 	}
 
 	dataSources := immichP.DataSources(ctx)
-	if len(dataSources) != 8 {
-		t.Errorf("expected 8 registered data sources, got %d", len(dataSources))
+	if len(dataSources) != 9 {
+		t.Errorf("expected 9 registered data sources, got %d", len(dataSources))
 	}
 }
 

@@ -17,6 +17,8 @@ type SystemConfig struct {
 	NewVersionCheck  map[string]interface{} `json:"newVersionCheck"`
 	NightlyTasks     map[string]interface{} `json:"nightlyTasks"`
 	OAuth            map[string]interface{} `json:"oauth"`
+	Passkey          map[string]interface{} `json:"passkey"`
+	IntegrityChecks  map[string]interface{} `json:"integrityChecks"`
 	PasswordLogin    map[string]interface{} `json:"passwordLogin"`
 	ReverseGeocoding map[string]interface{} `json:"reverseGeocoding"`
 	Metadata         map[string]interface{} `json:"metadata"`

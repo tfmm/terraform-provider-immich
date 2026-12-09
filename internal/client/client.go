@@ -1,6 +1,8 @@
 package client
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -72,4 +74,26 @@ func (c *Client) doRequest(req *http.Request) ([]byte, error) {
 	}
 
 	return body, nil
+}
+
+// doUpdateRequest sends an update request. Immich v3 exposes these endpoints
+// as PUT, while v4 moves them to PATCH, so PUT is tried first and PATCH is
+// used when the server reports that the method or route is unavailable.
+func (c *Client) doUpdateRequest(ctx context.Context, url string, payload []byte) ([]byte, error) {
+	send := func(method string) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		return c.doRequest(req)
+	}
+
+	body, err := send(http.MethodPut)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusMethodNotAllowed) {
+		if body2, err2 := send(http.MethodPatch); err2 == nil {
+			return body2, nil
+		}
+	}
+	return body, err
 }
