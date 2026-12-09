@@ -8,31 +8,39 @@ import (
 	"net/http"
 )
 
+// WorkflowStep is a single plugin method invocation within a workflow.
+type WorkflowStep struct {
+	Method  string                 `json:"method"`
+	Config  map[string]interface{} `json:"config"`
+	Enabled *bool                  `json:"enabled,omitempty"`
+}
+
 type Workflow struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Enabled bool   `json:"enabled"`
-	// Triggers, Filters, Actions would be complex nested objects.
-	// For simplicity in this experimental implementation, we'll use raw maps.
-	Triggers []map[string]interface{} `json:"triggers"`
-	Filters  []map[string]interface{} `json:"filters"`
-	Actions  []map[string]interface{} `json:"actions"`
+	ID          string         `json:"id"`
+	Name        *string        `json:"name"`
+	Description *string        `json:"description"`
+	Enabled     bool           `json:"enabled"`
+	Logging     bool           `json:"logging"`
+	Trigger     string         `json:"trigger"`
+	Steps       []WorkflowStep `json:"steps"`
 }
 
 type CreateWorkflowRequest struct {
-	Name     string                   `json:"name"`
-	Enabled  bool                     `json:"enabled"`
-	Triggers []map[string]interface{} `json:"triggers"`
-	Filters  []map[string]interface{} `json:"filters"`
-	Actions  []map[string]interface{} `json:"actions"`
+	Name        string         `json:"name,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Enabled     bool           `json:"enabled"`
+	Logging     bool           `json:"logging"`
+	Trigger     string         `json:"trigger"`
+	Steps       []WorkflowStep `json:"steps"`
 }
 
 type UpdateWorkflowRequest struct {
-	Name     string                   `json:"name,omitempty"`
-	Enabled  *bool                    `json:"enabled,omitempty"`
-	Triggers []map[string]interface{} `json:"triggers,omitempty"`
-	Filters  []map[string]interface{} `json:"filters,omitempty"`
-	Actions  []map[string]interface{} `json:"actions,omitempty"`
+	Name        *string        `json:"name,omitempty"`
+	Description *string        `json:"description,omitempty"`
+	Enabled     *bool          `json:"enabled,omitempty"`
+	Logging     *bool          `json:"logging,omitempty"`
+	Trigger     string         `json:"trigger,omitempty"`
+	Steps       []WorkflowStep `json:"steps"`
 }
 
 func (c *Client) GetWorkflows(ctx context.Context) ([]Workflow, error) {
@@ -106,12 +114,7 @@ func (c *Client) UpdateWorkflow(ctx context.Context, id string, workflow UpdateW
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/workflows/%s", c.HostURL, id), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/workflows/%s", c.HostURL, id), rb)
 	if err != nil {
 		return nil, err
 	}

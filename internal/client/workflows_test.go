@@ -41,18 +41,19 @@ func TestWorkflowsClient(t *testing.T) {
 	}
 
 	wf, err := c.GetWorkflow(context.Background(), "wf-1")
-	if err != nil || wf.Name != "Workflow 1" {
+	if err != nil || wf.Name == nil || *wf.Name != "Workflow 1" {
 		t.Fatalf("GetWorkflow failed: %v", err)
 	}
 
-	created, err := c.CreateWorkflow(context.Background(), CreateWorkflowRequest{Name: "Workflow 2", Enabled: true})
+	created, err := c.CreateWorkflow(context.Background(), CreateWorkflowRequest{Name: "Workflow 2", Enabled: true, Trigger: "AssetCreate"})
 	if err != nil || created.ID != "wf-2" {
 		t.Fatalf("CreateWorkflow failed: %v", err)
 	}
 
 	enabled := false
-	updated, err := c.UpdateWorkflow(context.Background(), "wf-2", UpdateWorkflowRequest{Name: "Updated Workflow", Enabled: &enabled})
-	if err != nil || updated.Name != "Updated Workflow" || updated.Enabled {
+	newName := "Updated Workflow"
+	updated, err := c.UpdateWorkflow(context.Background(), "wf-2", UpdateWorkflowRequest{Name: &newName, Enabled: &enabled})
+	if err != nil || updated.Name == nil || *updated.Name != "Updated Workflow" || updated.Enabled {
 		t.Fatalf("UpdateWorkflow failed: %v", err)
 	}
 

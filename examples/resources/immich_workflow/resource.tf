@@ -1,29 +1,16 @@
 resource "immich_workflow" "example" {
-  name    = "Auto-Tag Video"
-  enabled = true
-  
-  triggers = jsonencode([
+  name        = "Tag new assets"
+  description = "Runs when an asset is created"
+  trigger     = "AssetCreate"
+  enabled     = true
+  logging     = true
+
+  steps = [
     {
-      "type": "asset.upload",
-      "options": {}
-    }
-  ])
-  
-  filters = jsonencode([
-    {
-      "type": "asset.type",
-      "options": {
-        "type": "video"
-      }
-    }
-  ])
-  
-  actions = jsonencode([
-    {
-      "type": "asset.tag",
-      "options": {
-        "tagId": "your-tag-uuid"
-      }
-    }
-  ])
+      method = "immich-plugin-core#filterFileName"
+      config = jsonencode({
+        pattern = "IMG_"
+      })
+    },
+  ]
 }

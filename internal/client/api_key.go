@@ -102,12 +102,7 @@ func (c *Client) UpdateApiKey(ctx context.Context, apiKeyID string, apiKey ApiKe
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/api-keys/%s", c.HostURL, apiKeyID), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/api-keys/%s", c.HostURL, apiKeyID), rb)
 	if err != nil {
 		return nil, err
 	}

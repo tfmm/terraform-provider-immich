@@ -3,44 +3,31 @@
 page_title: "immich_workflow Resource - immich"
 subcategory: ""
 description: |-
-  Manages an Immich workflow (Experimental).
+  Manages an Immich workflow. A workflow runs an ordered list of plugin method steps whenever its trigger fires.
 ---
 
 # immich_workflow (Resource)
 
-Manages an Immich workflow (Experimental).
+Manages an Immich workflow. A workflow runs an ordered list of plugin method steps whenever its trigger fires.
 
 ## Example Usage
 
 ```terraform
 resource "immich_workflow" "example" {
-  name    = "Auto-Tag Video"
-  enabled = true
-  
-  triggers = jsonencode([
+  name        = "Tag new assets"
+  description = "Runs when an asset is created"
+  trigger     = "AssetCreate"
+  enabled     = true
+  logging     = true
+
+  steps = [
     {
-      "type": "asset.upload",
-      "options": {}
-    }
-  ])
-  
-  filters = jsonencode([
-    {
-      "type": "asset.type",
-      "options": {
-        "type": "video"
-      }
-    }
-  ])
-  
-  actions = jsonencode([
-    {
-      "type": "asset.tag",
-      "options": {
-        "tagId": "your-tag-uuid"
-      }
-    }
-  ])
+      method = "immich-plugin-core#filterFileName"
+      config = jsonencode({
+        pattern = "IMG_"
+      })
+    },
+  ]
 }
 ```
 
@@ -49,18 +36,31 @@ resource "immich_workflow" "example" {
 
 ### Required
 
-- `actions` (String) JSON string representing the workflow actions.
 - `name` (String) Name of the workflow.
-- `triggers` (String) JSON string representing the workflow triggers.
+- `steps` (Attributes List) Ordered list of plugin method steps to run. (see [below for nested schema](#nestedatt--steps))
+- `trigger` (String) Event that triggers the workflow: `AssetCreate`, `AssetMetadataExtraction`, `AssetOcrExtraction` or `AssetTagged`.
 
 ### Optional
 
+- `description` (String) Description of the workflow.
 - `enabled` (Boolean) Whether the workflow is enabled.
-- `filters` (String) JSON string representing the workflow filters.
+- `logging` (Boolean) Whether the workflow logs run results.
 
 ### Read-Only
 
 - `id` (String) Unique identifier for the workflow.
+
+<a id="nestedatt--steps"></a>
+### Nested Schema for `steps`
+
+Required:
+
+- `method` (String) Plugin method to invoke (see the Immich plugins API for available methods).
+
+Optional:
+
+- `config` (String) JSON object with the step configuration, e.g. via `jsonencode()`. Defaults to `{}`.
+- `enabled` (Boolean) Whether this step is enabled.
 
 ## Import
 

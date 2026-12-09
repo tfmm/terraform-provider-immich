@@ -24,6 +24,7 @@ func TestAllDataSourcesMetadataAndSchema(t *testing.T) {
 		{"NotificationsDataSource", NewNotificationsDataSource, "immich_notifications", "notifications"},
 		{"FacesDataSource", NewFacesDataSource, "immich_faces", "faces"},
 		{"AssetsDataSource", NewAssetsDataSource, "immich_assets", "assets"},
+		{"PluginsDataSource", NewPluginsDataSource, "immich_plugins", "plugins"},
 	}
 
 	for _, tt := range tests {

@@ -71,6 +71,7 @@ resource "immich_system_config" "example" {
 - `machine_learning` (Attributes) (see [below for nested schema](#nestedatt--machine_learning))
 - `notifications` (Attributes) (see [below for nested schema](#nestedatt--notifications))
 - `oauth` (Attributes) (see [below for nested schema](#nestedatt--oauth))
+- `passkey` (Attributes) Passkey (WebAuthn) login settings. (see [below for nested schema](#nestedatt--passkey))
 - `password_login` (Attributes) (see [below for nested schema](#nestedatt--password_login))
 - `storage_template` (Attributes) (see [below for nested schema](#nestedatt--storage_template))
 - `templates` (Attributes) (see [below for nested schema](#nestedatt--templates))
@@ -129,10 +130,20 @@ Optional:
 - `default_storage_quota` (Number) Default storage quota for new users in bytes.
 - `enabled` (Boolean) Enable OAuth login.
 - `issuer_url` (String) OAuth issuer URL.
-- `mobile_override_url` (String) Mobile override URL.
+- `mobile_override_enabled` (Boolean) Override the redirect URI used by the mobile app (see `mobile_redirect_uri`).
+- `mobile_override_url` (String, Deprecated) Mobile override URL.
 - `mobile_redirect_uri` (String) Mobile redirect URI.
 - `scope` (String) OAuth scope.
 - `signing_algorithm` (String) Signing algorithm.
+
+
+<a id="nestedatt--passkey"></a>
+### Nested Schema for `passkey`
+
+Optional:
+
+- `domain` (String) Relying party domain used for passkeys.
+- `enabled` (Boolean) Enable passkey login.
 
 
 <a id="nestedatt--password_login"></a>

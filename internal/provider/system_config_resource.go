@@ -36,12 +36,18 @@ type systemConfigResourceModel struct {
 	OAuth           *oauthModel           `tfsdk:"oauth"`
 	StorageTemplate *storageTemplateModel `tfsdk:"storage_template"`
 	MachineLearning *machineLearningModel `tfsdk:"machine_learning"`
+	Passkey         *passkeyModel         `tfsdk:"passkey"`
 	Notifications   *notificationsModel   `tfsdk:"notifications"`
 	Templates       *templatesModel       `tfsdk:"templates"`
 }
 
 type passwordLoginModel struct {
 	Enabled types.Bool `tfsdk:"enabled"`
+}
+
+type passkeyModel struct {
+	Enabled types.Bool   `tfsdk:"enabled"`
+	Domain  types.String `tfsdk:"domain"`
 }
 
 type machineLearningModel struct {
@@ -80,18 +86,19 @@ type emailTemplatesModel struct {
 }
 
 type oauthModel struct {
-	Enabled             types.Bool   `tfsdk:"enabled"`
-	IssuerUrl           types.String `tfsdk:"issuer_url"`
-	ClientId            types.String `tfsdk:"client_id"`
-	ClientSecret        types.String `tfsdk:"client_secret"`
-	Scope               types.String `tfsdk:"scope"`
-	ButtonText          types.String `tfsdk:"button_text"`
-	AutoLaunch          types.Bool   `tfsdk:"auto_launch"`
-	AutoRegister        types.Bool   `tfsdk:"auto_register"`
-	MobileOverrideUrl   types.String `tfsdk:"mobile_override_url"`
-	MobileRedirectUri   types.String `tfsdk:"mobile_redirect_uri"`
-	SigningAlgorithm    types.String `tfsdk:"signing_algorithm"`
-	DefaultStorageQuota types.Int64  `tfsdk:"default_storage_quota"`
+	Enabled               types.Bool   `tfsdk:"enabled"`
+	IssuerUrl             types.String `tfsdk:"issuer_url"`
+	ClientId              types.String `tfsdk:"client_id"`
+	ClientSecret          types.String `tfsdk:"client_secret"`
+	Scope                 types.String `tfsdk:"scope"`
+	ButtonText            types.String `tfsdk:"button_text"`
+	AutoLaunch            types.Bool   `tfsdk:"auto_launch"`
+	AutoRegister          types.Bool   `tfsdk:"auto_register"`
+	MobileOverrideUrl     types.String `tfsdk:"mobile_override_url"`
+	MobileOverrideEnabled types.Bool   `tfsdk:"mobile_override_enabled"`
+	MobileRedirectUri     types.String `tfsdk:"mobile_redirect_uri"`
+	SigningAlgorithm      types.String `tfsdk:"signing_algorithm"`
+	DefaultStorageQuota   types.Int64  `tfsdk:"default_storage_quota"`
 }
 
 type storageTemplateModel struct {
@@ -162,7 +169,12 @@ func (r *systemConfigResource) Schema(ctx context.Context, req resource.SchemaRe
 					},
 					"mobile_override_url": schema.StringAttribute{
 						Optional:            true,
+						DeprecationMessage:  "Not part of the Immich API; use mobile_override_enabled and mobile_redirect_uri instead.",
 						MarkdownDescription: "Mobile override URL.",
+					},
+					"mobile_override_enabled": schema.BoolAttribute{
+						Optional:            true,
+						MarkdownDescription: "Override the redirect URI used by the mobile app (see `mobile_redirect_uri`).",
 					},
 					"mobile_redirect_uri": schema.StringAttribute{
 						Optional:            true,
@@ -185,6 +197,20 @@ func (r *systemConfigResource) Schema(ctx context.Context, req resource.SchemaRe
 						Optional:            true,
 						Computed:            true,
 						MarkdownDescription: "Storage template (e.g. `{{y}}/{{y}}-{{m}}-{{d}}/{{filename}}`).",
+					},
+				},
+			},
+			"passkey": schema.SingleNestedAttribute{
+				Optional:            true,
+				MarkdownDescription: "Passkey (WebAuthn) login settings.",
+				Attributes: map[string]schema.Attribute{
+					"enabled": schema.BoolAttribute{
+						Optional:            true,
+						MarkdownDescription: "Enable passkey login.",
+					},
+					"domain": schema.StringAttribute{
+						Optional:            true,
+						MarkdownDescription: "Relying party domain used for passkeys.",
 					},
 				},
 			},
@@ -490,6 +516,18 @@ func (r *systemConfigResource) mapModelToClient(model systemConfigResourceModel,
 		}
 	}
 
+	if model.Passkey != nil {
+		if config.Passkey == nil {
+			config.Passkey = make(map[string]interface{})
+		}
+		if !model.Passkey.Enabled.IsNull() && !model.Passkey.Enabled.IsUnknown() {
+			config.Passkey["enabled"] = model.Passkey.Enabled.ValueBool()
+		}
+		if !model.Passkey.Domain.IsNull() && !model.Passkey.Domain.IsUnknown() {
+			config.Passkey["domain"] = model.Passkey.Domain.ValueString()
+		}
+	}
+
 	if model.OAuth != nil {
 		if config.OAuth == nil {
 			config.OAuth = make(map[string]interface{})
@@ -520,6 +558,9 @@ func (r *systemConfigResource) mapModelToClient(model systemConfigResourceModel,
 		}
 		if !model.OAuth.MobileOverrideUrl.IsNull() && !model.OAuth.MobileOverrideUrl.IsUnknown() {
 			config.OAuth["mobileOverrideUrl"] = model.OAuth.MobileOverrideUrl.ValueString()
+		}
+		if !model.OAuth.MobileOverrideEnabled.IsNull() && !model.OAuth.MobileOverrideEnabled.IsUnknown() {
+			config.OAuth["mobileOverrideEnabled"] = model.OAuth.MobileOverrideEnabled.ValueBool()
 		}
 		if !model.OAuth.MobileRedirectUri.IsNull() && !model.OAuth.MobileRedirectUri.IsUnknown() {
 			config.OAuth["mobileRedirectUri"] = model.OAuth.MobileRedirectUri.ValueString()
@@ -669,6 +710,9 @@ func (r *systemConfigResource) mapClientToModel(config client.SystemConfig, mode
 		if v, ok := config.OAuth["mobileOverrideUrl"].(string); ok {
 			model.OAuth.MobileOverrideUrl = types.StringValue(v)
 		}
+		if v, ok := config.OAuth["mobileOverrideEnabled"].(bool); ok && !model.OAuth.MobileOverrideEnabled.IsNull() {
+			model.OAuth.MobileOverrideEnabled = types.BoolValue(v)
+		}
 		if v, ok := config.OAuth["mobileRedirectUri"].(string); ok {
 			model.OAuth.MobileRedirectUri = types.StringValue(v)
 		}
@@ -679,6 +723,15 @@ func (r *systemConfigResource) mapClientToModel(config client.SystemConfig, mode
 			model.OAuth.DefaultStorageQuota = types.Int64Value(int64(v))
 		} else if v, ok := config.OAuth["defaultStorageQuota"].(int64); ok {
 			model.OAuth.DefaultStorageQuota = types.Int64Value(v)
+		}
+	}
+
+	if config.Passkey != nil && model.Passkey != nil {
+		if v, ok := config.Passkey["enabled"].(bool); ok && !model.Passkey.Enabled.IsNull() {
+			model.Passkey.Enabled = types.BoolValue(v)
+		}
+		if v, ok := config.Passkey["domain"].(string); ok && !model.Passkey.Domain.IsNull() {
+			model.Passkey.Domain = types.StringValue(v)
 		}
 	}
 
