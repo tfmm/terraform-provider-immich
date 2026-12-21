@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,6 +22,9 @@ type Client struct {
 	HostURL    string
 	HTTPClient *http.Client
 	Token      string
+
+	// usePut records that the server only accepts PUT for updates (Immich v3).
+	usePut atomic.Bool
 }
 
 func NewClient(host, token string) *Client {
@@ -77,8 +81,10 @@ func (c *Client) doRequest(req *http.Request) ([]byte, error) {
 }
 
 // doUpdateRequest sends an update request. Immich v3 exposes these endpoints
-// as PUT, while v4 moves them to PATCH, so PUT is tried first and PATCH is
-// used when the server reports that the method or route is unavailable.
+// as PUT, while v4 replaces PUT with PATCH. The method that last succeeded is
+// tried first and remembered, so against a given server only the first update
+// pays for a fallback. A 404 or 405 triggers the other method; if that also
+// fails, the original error is returned.
 func (c *Client) doUpdateRequest(ctx context.Context, url string, payload []byte) ([]byte, error) {
 	send := func(method string) ([]byte, error) {
 		req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(payload))
@@ -88,10 +94,16 @@ func (c *Client) doUpdateRequest(ctx context.Context, url string, payload []byte
 		return c.doRequest(req)
 	}
 
-	body, err := send(http.MethodPut)
+	first, second := http.MethodPatch, http.MethodPut
+	if c.usePut.Load() {
+		first, second = http.MethodPut, http.MethodPatch
+	}
+
+	body, err := send(first)
 	var apiErr *APIError
 	if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusMethodNotAllowed) {
-		if body2, err2 := send(http.MethodPatch); err2 == nil {
+		if body2, err2 := send(second); err2 == nil {
+			c.usePut.Store(second == http.MethodPut)
 			return body2, nil
 		}
 	}
