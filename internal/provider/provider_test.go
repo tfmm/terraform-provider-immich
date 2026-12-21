@@ -42,8 +42,8 @@ func TestProviderInitialization(t *testing.T) {
 	}
 
 	resources := immichP.Resources(ctx)
-	if len(resources) != 17 {
-		t.Errorf("expected 17 registered resources, got %d", len(resources))
+	if len(resources) != 19 {
+		t.Errorf("expected 19 registered resources, got %d", len(resources))
 	}
 
 	dataSources := immichP.DataSources(ctx)

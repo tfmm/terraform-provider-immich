@@ -35,7 +35,7 @@ resource "immich_shared_link" "example" {
 - `album_id` (String) ID of the album to share (required if type is `ALBUM`).
 - `allow_download` (Boolean) Whether to allow users with the link to download assets.
 - `allow_upload` (Boolean) Whether to allow users with the link to upload assets.
-- `asset_ids` (List of String) List of asset IDs to share (required if type is `INDIVIDUAL`).
+- `asset_ids` (List of String, Deprecated) List of asset IDs to share (required if type is `INDIVIDUAL`). Deprecated: only applied when the link is created and never updated or read back. Use `immich_shared_link_asset` instead; see the migration guide above.
 - `description` (String) Optional description for the shared link.
 - `expires_at` (String) ISO 8601 formatted timestamp when the link expires.
 - `password` (String, Sensitive, Deprecated) Optional password protection for the link. Persisted to state in plain text (aside from standard state encryption); mutually exclusive with `password_wo`. Deprecated in favor of `password_wo`.
@@ -48,6 +48,49 @@ resource "immich_shared_link" "example" {
 
 - `id` (String) Unique identifier for the shared link.
 - `key` (String) The encryption key for the shared link.
+
+## Migrating from `asset_ids` to `immich_shared_link_asset`
+
+The `asset_ids` attribute is deprecated. It is only sent when the link is created, is never read back from Immich, and changes to it after creation are silently ignored. Assets on a shared link are now managed with one [`immich_shared_link_asset`](shared_link_asset) resource per asset, which can be added or removed at any time and is checked for drift.
+
+An `INDIVIDUAL` shared link is normally created with its first assets, so keep the initial asset(s) in `asset_ids` (they are only used at creation) and manage any later additions with the new resource.
+
+Before:
+
+```terraform
+resource "immich_shared_link" "holiday" {
+  type      = "INDIVIDUAL"
+  asset_ids = [var.asset_a, var.asset_b, var.asset_c]
+}
+```
+
+After:
+
+```terraform
+resource "immich_shared_link" "holiday" {
+  type      = "INDIVIDUAL"
+  asset_ids = [var.asset_a] # initial asset(s) only, used at creation
+}
+
+resource "immich_shared_link_asset" "holiday" {
+  for_each = toset([var.asset_b, var.asset_c])
+
+  shared_link_id = immich_shared_link.holiday.id
+  asset_id       = each.value
+}
+```
+
+For an existing link, no recreation is needed:
+
+1. Add an `immich_shared_link_asset` for every asset currently on the link, then import each one (the asset is already on the link, so `terraform apply` would also succeed without importing, since adding an asset that is already present is a no-op):
+
+   ```shell
+   terraform import 'immich_shared_link_asset.holiday["<asset-id>"]' <shared-link-id>/<asset-id>
+   ```
+
+2. Remove the migrated assets from `asset_ids` (or drop the attribute). Because it is never applied after creation, this does not change the link on the server.
+
+Do not list the same asset in both `asset_ids` and an `immich_shared_link_asset`: destroying the `immich_shared_link_asset` would remove the asset from the link.
 
 ## Import
 

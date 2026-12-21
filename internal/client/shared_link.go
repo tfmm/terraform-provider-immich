@@ -20,6 +20,9 @@ type SharedLink struct {
 	AllowDownload bool    `json:"allowDownload"`
 	ShowMetadata  bool    `json:"showMetadata"`
 	Slug          *string `json:"slug"`
+	Assets        []struct {
+		ID string `json:"id"`
+	} `json:"assets"`
 }
 
 type SharedLinkCreateRequest struct {

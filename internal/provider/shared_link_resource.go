@@ -72,7 +72,8 @@ func (r *sharedLinkResource) Schema(ctx context.Context, req resource.SchemaRequ
 			"asset_ids": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "List of asset IDs to share (required if type is `INDIVIDUAL`).",
+				DeprecationMessage:  "Use the `immich_shared_link_asset` resource to manage assets on a shared link. This attribute is only applied when the link is created; later changes are ignored.",
+				MarkdownDescription: "List of asset IDs to share (required if type is `INDIVIDUAL`). Deprecated: only applied when the link is created and never updated or read back. Use `immich_shared_link_asset` instead; see the migration guide above.",
 			},
 			"album_id": schema.StringAttribute{
 				Optional:            true,
