@@ -202,6 +202,38 @@ func (r *albumResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
+	// The create endpoint does not accept order, activity or thumbnail
+	// settings, so the server applies its defaults. Apply any configured
+	// value that differs with a follow-up update; otherwise the provider would
+	// return a different value than planned.
+	var followUp client.UpdateAlbumRequest
+	needsFollowUp := false
+	if !data.Order.IsNull() && !data.Order.IsUnknown() && data.Order.ValueString() != album.Order {
+		followUp.Order = data.Order.ValueString()
+		needsFollowUp = true
+	}
+	if !data.IsActivityEnabled.IsNull() && !data.IsActivityEnabled.IsUnknown() && data.IsActivityEnabled.ValueBool() != album.IsActivityEnabled {
+		enabled := data.IsActivityEnabled.ValueBool()
+		followUp.IsActivityEnabled = &enabled
+		needsFollowUp = true
+	}
+	if !data.AlbumThumbnailAssetId.IsNull() && !data.AlbumThumbnailAssetId.IsUnknown() &&
+		(album.AlbumThumbnailAssetId == nil || *album.AlbumThumbnailAssetId != data.AlbumThumbnailAssetId.ValueString()) {
+		followUp.AlbumThumbnailAssetId = data.AlbumThumbnailAssetId.ValueStringPointer()
+		needsFollowUp = true
+	}
+	if needsFollowUp {
+		updated, err := r.client.UpdateAlbum(ctx, album.ID, followUp)
+		if err != nil {
+			// The album exists now; save it so a retry updates rather than duplicates it.
+			updateAlbumResourceModel(&data, album)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+			resp.Diagnostics.AddError("Client Error", fmt.Sprintf("Album %s was created but applying order, activity or thumbnail settings failed, got error: %s", album.ID, err))
+			return
+		}
+		album = updated
+	}
+
 	updateAlbumResourceModel(&data, album)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
