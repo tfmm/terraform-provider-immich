@@ -102,6 +102,7 @@ func (p *immichProvider) Resources(ctx context.Context) []func() resource.Resour
 		NewAdminNotificationResource,
 		NewFaceResource,
 		NewAssetResource,
+		NewUserPreferencesResource,
 		NewSharedLinkAssetResource,
 		NewTagAssetResource,
 	}

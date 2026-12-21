@@ -67,12 +67,9 @@ func (c *Client) UpdateSystemConfig(ctx context.Context, config SystemConfig) (*
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/admin/config", c.HostURL), bytes.NewBuffer(rb))
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := c.doRequest(req)
+	// Immich v4 accepts PATCH on /admin/config and drops PUT in a later major
+	// release, so doUpdateRequest falls back from PUT to PATCH.
+	body, err := c.doUpdateRequest(ctx, fmt.Sprintf("%s/admin/config", c.HostURL), rb)
 	if err != nil {
 		req2, err2 := http.NewRequestWithContext(ctx, "PUT", fmt.Sprintf("%s/system-config", c.HostURL), bytes.NewBuffer(rb))
 		if err2 != nil {

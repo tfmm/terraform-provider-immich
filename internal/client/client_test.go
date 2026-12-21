@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -124,5 +125,29 @@ func TestClientMethodsRespectContextCancellation(t *testing.T) {
 	}
 	if elapsed > 2*time.Second {
 		t.Errorf("expected the request to be canceled promptly, took %v", elapsed)
+	}
+}
+
+func TestDoUpdateRequestPrefersPatchAndRemembersPut(t *testing.T) {
+	var methods []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method)
+		if r.Method != http.MethodPut { // v3-style server
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL, "k")
+	for i := 0; i < 2; i++ {
+		if _, err := c.doUpdateRequest(context.Background(), srv.URL+"/x", []byte(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"PATCH", "PUT", "PUT"}
+	if strings.Join(methods, ",") != strings.Join(want, ",") {
+		t.Fatalf("expected %v, got %v", want, methods)
 	}
 }
