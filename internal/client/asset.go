@@ -59,7 +59,8 @@ type SearchAssetsRequest struct {
 	Model            string   `json:"model,omitempty"`
 	WithExif         bool     `json:"withExif,omitempty"`
 	Size             int      `json:"size,omitempty"`
-	Page             int      `json:"page,omitempty"`
+	Page             int      `json:"page,omitempty"` // deprecated in Immich v4 in favor of Cursor
+	Cursor           string   `json:"cursor,omitempty"`
 	AlbumIds         []string `json:"albumIds,omitempty"`
 	PersonIds        []string `json:"personIds,omitempty"`
 }
@@ -69,7 +70,12 @@ type SearchAssetsResponse struct {
 		Total int     `json:"total"`
 		Count int     `json:"count"`
 		Items []Asset `json:"items"`
+		// NextPage is returned by Immich v3 and earlier.
+		NextPage string `json:"nextPage"`
 	} `json:"assets"`
+	// NextCursor is returned by Immich v4 and should be passed as Cursor to
+	// fetch the next page.
+	NextCursor string `json:"nextCursor,omitempty"`
 }
 
 func (c *Client) GetAsset(ctx context.Context, id string) (*Asset, error) {

@@ -97,3 +97,31 @@ func TestPeopleClientHTTPMethods(t *testing.T) {
 		t.Fatalf("DeletePerson failed: %v", err)
 	}
 }
+
+func TestUpdatePersonRequestV4BirthDate(t *testing.T) {
+	empty := ""
+	full := "1988-05-16T00:00:00.000Z"
+	cases := []struct {
+		name string
+		req  UpdatePersonRequest
+		want string
+	}{
+		{"clear with empty string", UpdatePersonRequest{BirthDate: &empty}, `{"birthDate":null}`},
+		{"clear flag", UpdatePersonRequest{ClearBirthDate: true}, `{"birthDate":null}`},
+		{"datetime normalized", UpdatePersonRequest{BirthDate: &full}, `{"birthDate":"1988-05-16"}`},
+	}
+	for _, tc := range cases {
+		b, err := json.Marshal(tc.req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != tc.want {
+			t.Errorf("%s: expected %s, got %s", tc.name, tc.want, b)
+		}
+	}
+
+	b, _ := json.Marshal(CreatePersonRequest{Name: "A", BirthDate: &full})
+	if string(b) != `{"name":"A","birthDate":"1988-05-16"}` {
+		t.Errorf("unexpected create body %s", b)
+	}
+}

@@ -30,7 +30,7 @@ resource "immich_person" "example" {
 
 ### Optional
 
-- `birth_date` (String) Birth date of the person (ISO 8601).
+- `birth_date` (String) Birth date of the person in `YYYY-MM-DD` format. Full ISO 8601 timestamps are converted automatically because Immich v4 only accepts dates.
 - `id` (String) Unique identifier for the person.
 - `is_favorite` (Boolean) Whether the person is marked as a favorite.
 - `is_hidden` (Boolean) Whether the person is hidden from the UI.
