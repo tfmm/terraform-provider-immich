@@ -26,6 +26,9 @@ type Asset struct {
 	Description      string `json:"description"`
 	Duration         string `json:"duration,omitempty"`
 	ExifInfo         *Exif  `json:"exifInfo,omitempty"`
+	Tags             []struct {
+		ID string `json:"id"`
+	} `json:"tags,omitempty"`
 }
 
 type Exif struct {

@@ -32,6 +32,8 @@ func TestAllResourcesMetadataAndSchema(t *testing.T) {
 		{"AdminNotificationResource", NewAdminNotificationResource, "immich_admin_notification", "id"},
 		{"FaceResource", NewFaceResource, "immich_face", "id"},
 		{"AssetResource", NewAssetResource, "immich_asset", "id"},
+		{"SharedLinkAssetResource", NewSharedLinkAssetResource, "immich_shared_link_asset", "shared_link_id"},
+		{"TagAssetResource", NewTagAssetResource, "immich_tag_asset", "tag_id"},
 	}
 
 	for _, tt := range tests {
