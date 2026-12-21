@@ -62,7 +62,7 @@ func (r *personResource) Schema(ctx context.Context, req resource.SchemaRequest,
 			"birth_date": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Birth date of the person (ISO 8601).",
+				MarkdownDescription: "Birth date of the person in `YYYY-MM-DD` format. Full ISO 8601 timestamps are converted automatically because Immich v4 only accepts dates.",
 			},
 			"is_hidden": schema.BoolAttribute{
 				Optional:            true,

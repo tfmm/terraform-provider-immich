@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 )
 
 type Person struct {
@@ -25,10 +27,61 @@ type CreatePersonRequest struct {
 }
 
 type UpdatePersonRequest struct {
-	Name       string  `json:"name,omitempty"`
-	BirthDate  *string `json:"birthDate,omitempty"`
-	IsHidden   *bool   `json:"isHidden,omitempty"`
-	IsFavorite *bool   `json:"isFavorite,omitempty"`
+	Name      string  `json:"name,omitempty"`
+	BirthDate *string `json:"birthDate,omitempty"`
+	// ClearBirthDate sends an explicit null birthDate to remove it. Immich v4
+	// validates birth dates strictly and rejects the empty string.
+	ClearBirthDate bool  `json:"-"`
+	IsHidden       *bool `json:"isHidden,omitempty"`
+	IsFavorite     *bool `json:"isFavorite,omitempty"`
+}
+
+// NormalizeBirthDate converts a birth date to the strict YYYY-MM-DD form
+// required by Immich v4. Values that cannot be parsed are returned unchanged
+// so the server can report the error.
+func NormalizeBirthDate(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) >= 10 {
+		if t, err := time.Parse("2006-01-02", s[:10]); err == nil {
+			return t.Format("2006-01-02")
+		}
+	}
+	return s
+}
+
+func (r UpdatePersonRequest) MarshalJSON() ([]byte, error) {
+	out := struct {
+		Name       string          `json:"name,omitempty"`
+		BirthDate  json.RawMessage `json:"birthDate,omitempty"`
+		IsHidden   *bool           `json:"isHidden,omitempty"`
+		IsFavorite *bool           `json:"isFavorite,omitempty"`
+	}{Name: r.Name, IsHidden: r.IsHidden, IsFavorite: r.IsFavorite}
+
+	switch {
+	case r.ClearBirthDate || (r.BirthDate != nil && strings.TrimSpace(*r.BirthDate) == ""):
+		out.BirthDate = json.RawMessage("null")
+	case r.BirthDate != nil:
+		b, err := json.Marshal(NormalizeBirthDate(*r.BirthDate))
+		if err != nil {
+			return nil, err
+		}
+		out.BirthDate = b
+	}
+	return json.Marshal(out)
+}
+
+func (r CreatePersonRequest) MarshalJSON() ([]byte, error) {
+	type alias CreatePersonRequest
+	a := alias(r)
+	if a.BirthDate != nil {
+		if strings.TrimSpace(*a.BirthDate) == "" {
+			a.BirthDate = nil
+		} else {
+			n := NormalizeBirthDate(*a.BirthDate)
+			a.BirthDate = &n
+		}
+	}
+	return json.Marshal(a)
 }
 
 func (c *Client) GetPeople(ctx context.Context, withHidden bool) ([]Person, error) {
