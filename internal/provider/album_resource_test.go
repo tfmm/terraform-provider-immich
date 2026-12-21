@@ -257,3 +257,62 @@ func TestAlbumResourceUpdateAppliesMembershipChanges(t *testing.T) {
 		t.Errorf("expected removed asset IDs [asset-remove], got %v", removedAssetIDs)
 	}
 }
+
+func TestAlbumResourceCreateAppliesOrderActivityAndThumbnail(t *testing.T) {
+	var patchBody map[string]any
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/albums":
+			// Immich creates albums with its defaults regardless of config.
+			_, _ = w.Write([]byte(`{"id":"album-1","albumName":"Frame","order":"desc","isActivityEnabled":false}`))
+		case r.Method == http.MethodPatch && r.URL.Path == "/albums/album-1":
+			_ = json.NewDecoder(r.Body).Decode(&patchBody)
+			_, _ = w.Write([]byte(`{"id":"album-1","albumName":"Frame","order":"asc","isActivityEnabled":true,"albumThumbnailAssetId":"asset-1"}`))
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	r := &albumResource{client: client.NewClient(server.URL, "test-key")}
+	schemaResp := &resource.SchemaResponse{}
+	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
+	sch := schemaResp.Schema
+
+	planModel := albumResourceModel{
+		ID:                    types.StringUnknown(),
+		Name:                  types.StringValue("Frame"),
+		Description:           types.StringNull(),
+		AlbumThumbnailAssetId: types.StringValue("asset-1"),
+		IsActivityEnabled:     types.BoolValue(true),
+		Order:                 types.StringValue("asc"),
+	}
+
+	ctx := context.Background()
+	var plan tfsdk.Plan
+	plan.Schema = sch
+	if diags := plan.Set(ctx, &planModel); diags.HasError() {
+		t.Fatalf("unexpected diagnostics setting plan: %v", diags)
+	}
+
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: sch}}
+	r.Create(ctx, resource.CreateRequest{Plan: plan}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("unexpected diagnostics: %v", resp.Diagnostics)
+	}
+
+	if patchBody["order"] != "asc" || patchBody["isActivityEnabled"] != true || patchBody["albumThumbnailAssetId"] != "asset-1" {
+		t.Errorf("expected follow-up PATCH with order, activity and thumbnail, got %v", patchBody)
+	}
+
+	var got albumResourceModel
+	if diags := resp.State.Get(ctx, &got); diags.HasError() {
+		t.Fatalf("unexpected diagnostics reading state: %v", diags)
+	}
+	if got.Order.ValueString() != "asc" {
+		t.Errorf("expected state order asc, got %q", got.Order.ValueString())
+	}
+}
