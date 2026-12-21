@@ -1,22 +1,74 @@
 name: Release
 
+# Releases are cut manually: Actions -> Release -> Run workflow.
+# The workflow validates the version, runs the tests, creates and pushes the
+# tag, then builds, signs and publishes the GitHub release with GoReleaser.
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. v0.3.0 (the leading "v" is optional; use a suffix such as -rc.1 for a pre-release)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Dry run: run tests and a GoReleaser snapshot build, but do not tag, sign or publish'
+        required: true
+        type: boolean
+        default: true
+
+# Only one release at a time, and never cancel one that is part-way through.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
   id-token: write # Required for OIDC and some registry publishing features
 
 jobs:
-  goreleaser:
+  release:
+    name: Release
     runs-on: ubuntu-latest
+    # Defence in depth on top of repository permissions: only the repository
+    # owner, and only from main, can run this job.
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    # Create a "release" environment with the release manager as required
+    # reviewer and move the GPG secrets into it for a second gate.
+    environment: release
     steps:
+      - name: Validate version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          v="${INPUT_VERSION#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'${INPUT_VERSION}' is not a valid semantic version (expected e.g. v1.2.3 or v1.2.3-rc.1)"
+            exit 1
+          fi
+          echo "tag=v${v}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Check the tag does not already point somewhere else
+        id: tagcheck
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            tag_sha="$(git rev-list -n 1 "${TAG}")"
+            if [ "$tag_sha" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::Tag ${TAG} already exists at ${tag_sha}, which is not the current main (${GITHUB_SHA}). Pick a new version."
+              exit 1
+            fi
+            echo "Tag ${TAG} already exists at this commit (re-run); continuing."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Go
         uses: actions/setup-go@v6
@@ -24,7 +76,30 @@ jobs:
           go-version-file: 'go.mod'
           cache: true
 
+      - name: Run tests
+        run: go test ./...
+
+      - name: Dry run (snapshot build)
+        if: ${{ inputs.dry_run }}
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: '~> v2'
+          args: release --snapshot --clean --skip=sign
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create and push tag
+        if: ${{ !inputs.dry_run && steps.tagcheck.outputs.exists == 'false' }}
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG}" -m "Release ${TAG}"
+          git push origin "refs/tags/${TAG}"
+
       - name: Import GPG key
+        if: ${{ !inputs.dry_run }}
         uses: crazy-max/ghaction-import-gpg@v7
         id: import_gpg
         with:
@@ -32,6 +107,7 @@ jobs:
           passphrase: ${{ secrets.GPG_PASSPHRASE }}
 
       - name: Run GoReleaser
+        if: ${{ !inputs.dry_run }}
         uses: goreleaser/goreleaser-action@v6
         with:
           version: '~> v2'
